@@ -161,10 +161,11 @@ export async function createAndStartSearchCrawler(
                 await Actor.setValue(`google-serp-${request.id}-${request.retryCount}`, body, { contentType: 'text/html; charset=utf-8' });
             }
             const organicResults = scrapeOrganicResults($);
-            const resolvedResults = await resolveGoogleRedirectUrls(organicResults);
 
             // Destructure userData for easier access (pagination fields are initialized in createSearchRequest)
             const { collectedResults, currentPage, totalPages, maxResults, actorRequestId } = request.userData;
+            // Click only the redirect links this search still needs, rank first.
+            const resolvedResults = await resolveGoogleRedirectUrls(organicResults, { needed: maxResults - collectedResults.length });
 
             // The caller can be gone by now: timed out, failed, or the run is moving.
             checkTimeoutAndCancelRequest(request, request.userData.responseId);
