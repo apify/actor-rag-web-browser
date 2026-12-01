@@ -283,7 +283,9 @@ export const resolveGoogleRedirectUrls = async (
     // Only as many clicks as the search still needs results: every extra click lengthens Google's wait.
     // Walk the page in rank order. A new direct result fills a slot; a /goto link is queued for a click and
     // fills a slot as if it resolves to a new page. When a click fails or finds a known page, the walk goes on.
-    const seen = new Set(seenUrls);
+    // Each page found so far, with the index of the result that holds it (-1: an earlier SERP page).
+    const owners = new Map<string | undefined, number>();
+    for (const url of seenUrls) owners.set(url, -1);
     const queue: number[] = [];
     let missing = needed;
     let cursor = 0;
@@ -295,8 +297,8 @@ export const resolveGoogleRedirectUrls = async (
                 if (queue.length >= maxQueued) return;
                 queue.push(cursor);
                 missing--;
-            } else if (!seen.has(url)) {
-                seen.add(url);
+            } else if (!owners.has(url)) {
+                owners.set(url, cursor);
                 missing--;
             }
             cursor++;
@@ -318,11 +320,16 @@ export const resolveGoogleRedirectUrls = async (
             const index = queue[next++];
             const outcome = await resolveGotoUrl(gotoUrls[index]!, proxyConfig, deadline, abort.signal);
             outcomes.push(outcome);
-            if (outcome.destination && !seen.has(outcome.destination)) {
-                seen.add(outcome.destination);
-                resolved[index] = { ...results[index], url: outcome.destination };
-            } else {
-                if (outcome.destination) duplicates++;
+            const { destination } = outcome;
+            const owner = destination === undefined ? undefined : owners.get(destination);
+            if (destination !== undefined && (owner === undefined || owner > index)) {
+                // The best-ranked result keeps a page; a lower-ranked one on this page gives it up
+                if (owner !== undefined) resolved[owner] = null;
+                owners.set(destination, index);
+                resolved[index] = { ...results[index], url: destination };
+            }
+            if (destination === undefined || owner !== undefined) {
+                if (destination !== undefined) duplicates++;
                 missing++;
                 fillSlots();
             }

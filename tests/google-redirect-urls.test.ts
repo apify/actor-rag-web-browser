@@ -138,6 +138,24 @@ describe('resolving Google redirect urls', () => {
         expect(gotScrapingMock).toHaveBeenCalledTimes(3);
     });
 
+    it('keeps the best-ranked result when a redirect leads to a page listed lower', async () => {
+        gotScrapingMock.mockImplementation(async ({ url }: { url: string }) => ({
+            statusCode: 302,
+            headers: { location: `https://example.com/${new URL(url).searchParams.get('url') === '1' ? 'a' : 'b'}` },
+        }));
+        const results = await resolveGoogleRedirectUrls([
+            { title: 'first', url: 'https://www.google.com/goto?url=1' },
+            { title: 'second', url: 'https://example.com/a' },
+            { title: 'third', url: 'https://www.google.com/goto?url=3' },
+        ], { needed: 2 });
+
+        expect(results.map((result) => [result.title, result.url])).toEqual([
+            ['first', 'https://example.com/a'],
+            ['third', 'https://example.com/b'],
+        ]);
+        expect(gotScrapingMock).toHaveBeenCalledTimes(2);
+    });
+
     it('stops replacing failed links after two spare clicks', async () => {
         gotScrapingMock.mockResolvedValue({ statusCode: 403, headers: {}, body: '' });
         const urls = ['1', '2', '3', '4', '5', '6'].map((n) => `https://www.google.com/goto?url=${n}`);
