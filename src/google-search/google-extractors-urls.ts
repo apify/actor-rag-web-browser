@@ -198,7 +198,11 @@ const requestGotoHop = async (url: URL, proxyConfig: ProxyConfiguration | undefi
     if (statusCode >= 300 && statusCode < 400 && typeof location === 'string') {
         const destination = new URL(location, url);
         const nested = parseGoogleRedirectUrl(destination.href);
-        if (nested) return { nextUrl: nested, waitMillis: 0 };
+        if (nested) {
+            // A /url hop carries its destination in a parameter, so it needs no further request
+            const nestedDestination = readUrlDestination(nested);
+            return nestedDestination ? { destination: nestedDestination } : { nextUrl: nested, waitMillis: 0 };
+        }
         // Google's own pages (captcha, consent) also come as redirects
         if (!isValidUrl(destination.href) || isGoogleInterstitial(destination)) {
             throw new Error(`redirect does not lead to a result page: ${destination.href}`);
@@ -225,11 +229,14 @@ const resolveGotoUrl = async (
     signal: AbortSignal,
 ): Promise<GotoOutcome> => {
     const outcome: GotoOutcome = { url: parsedUrl.href, waitPages: 0, maxWaitMillis: 0 };
+    const clickedUrls = new Set([parsedUrl.href]);
     let url = parsedUrl;
     try {
         for (let hop = 0; hop < GOTO_MAX_HOPS; hop++) {
             const step = await requestGotoHop(url, proxyConfig, signal);
             if ('destination' in step) return { ...outcome, destination: step.destination };
+            if (clickedUrls.has(step.nextUrl.href)) throw new Error('redirect leads back to a link already clicked');
+            clickedUrls.add(step.nextUrl.href);
             if (step.waitMillis > 0) {
                 outcome.waitPages++;
                 outcome.maxWaitMillis = Math.max(outcome.maxWaitMillis, step.waitMillis);
@@ -248,58 +255,81 @@ const resolveGotoUrl = async (
 
 /**
  * Replaces Google's redirect urls (/goto and /url) with their destination.
- * /url links are read locally. /goto links are clicked in rank order, a few at a time, until `needed`
- * results are there, within `budgetMillis` for the whole SERP page. A failed link is replaced by the next
- * one at most GOTO_SPARE_CLICKS times. Results whose link is not resolved are dropped.
+ * /url links are read locally. /goto links are clicked in rank order, a few at a time, until the page holds
+ * `needed` results the search doesn't have yet (`seenUrls`), within `budgetMillis` for the whole SERP page.
+ * A link that fails or leads to a page already found is replaced by the next one, at most GOTO_SPARE_CLICKS
+ * times. Results whose link is not resolved are dropped.
  */
 export const resolveGoogleRedirectUrls = async (
     results: OrganicResult[],
-    { needed = Number.POSITIVE_INFINITY, budgetMillis = GOTO_RESOLVE_BUDGET_MILLIS }: { needed?: number; budgetMillis?: number } = {},
+    {
+        needed = Number.POSITIVE_INFINITY,
+        seenUrls = [],
+        budgetMillis = GOTO_RESOLVE_BUDGET_MILLIS,
+    }: { needed?: number; seenUrls?: Iterable<string | undefined>; budgetMillis?: number } = {},
 ): Promise<OrganicResult[]> => {
     const startedAt = Date.now();
     const resolved: (OrganicResult | null)[] = [];
-    const gotoIndexes: { index: number; parsedUrl: URL }[] = [];
+    const gotoUrls: (URL | null)[] = [];
     for (const result of results) {
         const parsedUrl = result.url ? parseGoogleRedirectUrl(result.url) : null;
         const urlDestination = parsedUrl && readUrlDestination(parsedUrl);
-        if (!parsedUrl) resolved.push(result);
-        else if (urlDestination) resolved.push({ ...result, url: urlDestination });
-        else {
-            gotoIndexes.push({ index: resolved.length, parsedUrl });
-            resolved.push(null);
-        }
+        resolved.push(parsedUrl && !urlDestination ? null : { ...result, url: urlDestination ?? result.url });
+        gotoUrls.push(parsedUrl && !urlDestination ? parsedUrl : null);
     }
-    if (gotoIndexes.length === 0) return resolved as OrganicResult[];
+    const gotoCount = gotoUrls.filter((url) => url !== null).length;
+    if (gotoCount === 0) return resolved as OrganicResult[];
 
-    // Only as many clicks as the caller still needs results: every extra click lengthens Google's wait.
-    const direct = resolved.filter((r) => r !== null).length;
-    const wanted = Math.min(gotoIndexes.length, Math.max(0, Math.ceil(needed - direct)));
-    const maxClicks = Math.min(gotoIndexes.length, wanted + GOTO_SPARE_CLICKS);
-    const proxyConfig = wanted > 0 ? await Actor.createProxyConfiguration({ checkAccess: false }) : undefined;
+    // Only as many clicks as the search still needs results: every extra click lengthens Google's wait.
+    // Walk the page in rank order. A new direct result fills a slot; a /goto link is queued for a click and
+    // fills a slot as if it resolves to a new page. When a click fails or finds a known page, the walk goes on.
+    const seen = new Set(seenUrls);
+    const queue: number[] = [];
+    let missing = needed;
+    let cursor = 0;
+    let maxQueued = Number.POSITIVE_INFINITY;
+    const fillSlots = () => {
+        while (missing > 0 && cursor < results.length) {
+            const url = resolved[cursor]?.url;
+            if (gotoUrls[cursor]) {
+                if (queue.length >= maxQueued) return;
+                queue.push(cursor);
+                missing--;
+            } else if (!seen.has(url)) {
+                seen.add(url);
+                missing--;
+            }
+            cursor++;
+        }
+    };
+    fillSlots();
+    maxQueued = queue.length + GOTO_SPARE_CLICKS;
+
+    const proxyConfig = queue.length > 0 ? await Actor.createProxyConfiguration({ checkAccess: false }) : undefined;
     const deadline = startedAt + budgetMillis;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), Math.max(0, deadline - Date.now()));
 
     const outcomes: GotoOutcome[] = [];
-    let clicked = 0;
-    let resolvedCount = 0;
-    let inFlight = 0;
+    let duplicates = 0;
+    let next = 0;
     const worker = async () => {
-        // Stop once the clicks in flight can cover what is still missing; a failure frees a slot for the next link.
-        while (!abort.signal.aborted && clicked < maxClicks && resolvedCount + inFlight < wanted) {
-            const { index, parsedUrl } = gotoIndexes[clicked++];
-            inFlight++;
-            const outcome = await resolveGotoUrl(parsedUrl, proxyConfig, deadline, abort.signal);
-            inFlight--;
+        while (!abort.signal.aborted && next < queue.length) {
+            const index = queue[next++];
+            const outcome = await resolveGotoUrl(gotoUrls[index]!, proxyConfig, deadline, abort.signal);
             outcomes.push(outcome);
-            if (outcome.destination) {
+            if (outcome.destination && !seen.has(outcome.destination)) {
+                seen.add(outcome.destination);
                 resolved[index] = { ...results[index], url: outcome.destination };
-                resolvedCount++;
+            } else {
+                if (outcome.destination) duplicates++;
+                missing++;
+                fillSlots();
             }
         }
     };
     try {
-        await Promise.all(Array.from({ length: Math.min(GOTO_CONCURRENCY, wanted) }, worker));
+        await Promise.all(Array.from({ length: Math.min(GOTO_CONCURRENCY, queue.length) }, worker));
     } finally {
         clearTimeout(timer);
     }
@@ -307,9 +337,10 @@ export const resolveGoogleRedirectUrls = async (
     const failed = outcomes.filter((o) => !o.destination);
     // One line per SERP page: the metric to watch is resolved / clicked and ms.
     log.info('Google redirect urls', {
-        goto: gotoIndexes.length,
+        goto: gotoCount,
         clicked: outcomes.length,
         resolved: outcomes.length - failed.length,
+        duplicates,
         waitPages: outcomes.reduce((sum, o) => sum + o.waitPages, 0),
         maxWaitMillis: Math.max(0, ...outcomes.map((o) => o.maxWaitMillis)),
         ms: Date.now() - startedAt,
