@@ -226,21 +226,26 @@ const requestGotoHop = async (url: URL, proxyConfig: ProxyConfiguration | undefi
 
 type GotoOutcome = { url: string; destination?: string; error?: string; waitPages: number; maxWaitMillis: number };
 
-/** Clicks one link and follows Google's wait page while the wait fits in the deadline. Never re-clicks a link. */
+/**
+ * Clicks one link and follows Google's wait page while the wait fits in the deadline.
+ * Never requests a url twice: `clickedUrls` is shared by all links of the SERP page, since one link can redirect to another.
+ */
 const resolveGotoUrl = async (
     parsedUrl: URL,
     proxyConfig: ProxyConfiguration | undefined,
     deadline: number,
     signal: AbortSignal,
+    clickedUrls: Set<string>,
 ): Promise<GotoOutcome> => {
     const outcome: GotoOutcome = { url: parsedUrl.href, waitPages: 0, maxWaitMillis: 0 };
-    const clickedUrls = new Set([parsedUrl.href]);
     let url = parsedUrl;
     try {
+        if (clickedUrls.has(url.href)) throw new Error('link already clicked');
+        clickedUrls.add(url.href);
         for (let hop = 0; hop < GOTO_MAX_HOPS; hop++) {
             const step = await requestGotoHop(url, proxyConfig, signal);
             if ('destination' in step) return { ...outcome, destination: step.destination };
-            if (clickedUrls.has(step.nextUrl.href)) throw new Error('redirect leads back to a link already clicked');
+            if (clickedUrls.has(step.nextUrl.href)) throw new Error('redirect leads to a link already clicked');
             clickedUrls.add(step.nextUrl.href);
             if (step.waitMillis > 0) {
                 outcome.waitPages++;
@@ -315,12 +320,13 @@ export const resolveGoogleRedirectUrls = async (
     const signal = AbortSignal.timeout(Math.max(0, deadline - Date.now()));
 
     const outcomes: GotoOutcome[] = [];
+    const clickedUrls = new Set<string>();
     let duplicates = 0;
     let next = 0;
     const worker = async () => {
         while (!signal.aborted && next < queue.length) {
             const index = queue[next++];
-            const outcome = await resolveGotoUrl(gotoUrls[index]!, proxyConfig, deadline, signal);
+            const outcome = await resolveGotoUrl(gotoUrls[index]!, proxyConfig, deadline, signal, clickedUrls);
             outcomes.push(outcome);
             const { destination } = outcome;
             if (destination === undefined) {
@@ -345,8 +351,8 @@ export const resolveGoogleRedirectUrls = async (
     await Promise.all(Array.from({ length: Math.min(GOTO_CONCURRENCY, queue.length) }, worker));
 
     const failed = outcomes.filter((outcome) => !outcome.destination);
-    // One line per SERP page: the metric to watch is resolved / clicked and ms.
-    log.info('Google redirect urls', {
+    // One line per SERP page, at debug level: Standby runs and runs with `debugMode` log it. Watch resolved / clicked and ms.
+    log.debug('Google redirect urls', {
         goto: gotoCount,
         clicked: outcomes.length,
         resolved: outcomes.length - failed.length,

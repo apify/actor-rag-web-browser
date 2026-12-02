@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Actor } from 'apify';
 import { load } from 'cheerio';
@@ -77,8 +78,8 @@ describe('resolving Google redirect urls', () => {
     });
 
     it('returns within the budget when Google does not answer', async () => {
-        gotScrapingMock.mockImplementation(async ({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
-            signal.addEventListener('abort', () => reject(new Error('aborted')));
+        gotScrapingMock.mockImplementation(async ({ signal }: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(new Error('aborted')));
         }));
 
         const startedAt = Date.now();
@@ -105,6 +106,26 @@ describe('resolving Google redirect urls', () => {
 
         expect(await resolveUrls(urls, { needed: 3 })).toEqual(['https://example.com/direct', 'https://example.com/1', 'https://example.com/2']);
         expect(gotScrapingMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('clicks at most three links at a time', async () => {
+        let inFlight = 0;
+        let maxInFlight = 0;
+        gotScrapingMock.mockImplementation(async ({ url }: { url: string }) => {
+            maxInFlight = Math.max(maxInFlight, ++inFlight);
+            await sleep(10);
+            inFlight--;
+            return { statusCode: 302, headers: { location: `https://example.com/${new URL(url).searchParams.get('url')}` } };
+        });
+        const urls = [
+            'https://www.google.com/goto?url=1',
+            'https://www.google.com/goto?url=2',
+            'https://www.google.com/goto?url=3',
+            'https://www.google.com/goto?url=4',
+        ];
+
+        expect(await resolveUrls(urls, { needed: 4 })).toHaveLength(4);
+        expect(maxInFlight).toBe(3);
     });
 
     it('replaces a link that fails with the next one in rank order', async () => {
@@ -233,6 +254,16 @@ describe('resolving Google redirect urls', () => {
 
         expect(await resolveUrls(['https://www.google.com/goto?url=abc'])).toEqual([]);
         expect(gotScrapingMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not click a link again after a redirect from another link reached it', async () => {
+        gotScrapingMock.mockImplementation(async ({ url }: { url: string }) => (new URL(url).searchParams.get('url') === '1'
+            ? { statusCode: 302, headers: { location: '/goto?url=2' } }
+            : { statusCode: 403, headers: {}, body: '' }));
+        const urls = ['https://www.google.com/goto?url=1', 'https://www.google.com/goto?url=2'];
+
+        expect(await resolveUrls(urls, { needed: 1 })).toEqual([]);
+        expect(gotScrapingMock).toHaveBeenCalledTimes(2);
     });
 
     it('drops the result when the location comes without a redirect status', async () => {
