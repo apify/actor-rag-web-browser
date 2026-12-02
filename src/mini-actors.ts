@@ -1,10 +1,8 @@
 import { log } from 'crawlee';
 
 import ragWebBrowserInputSchema from '../actors/apify_rag-web-browser/.actor/input_schema.json' with { type: 'json' };
-import urlToMarkdownInputSchema from '../actors/apify_url-to-markdown/.actor/input_schema.json' with { type: 'json' };
-import { ContentCrawlerTypes, Routes } from './const.js';
 
-export type InputSchema = typeof ragWebBrowserInputSchema | typeof urlToMarkdownInputSchema;
+export type InputSchema = typeof ragWebBrowserInputSchema;
 
 /**
  * Names of the pay-per-event events a mini-actor charges for. They must match the events configured in
@@ -16,50 +14,24 @@ export type InputSchema = typeof ragWebBrowserInputSchema | typeof urlToMarkdown
  */
 export interface ChargeEvents {
     /** Charged once per search query, in both modes, however many result pages it takes. */
-    search?: string;
-    /**
-     * Charged once per fetched page, in both modes. Keyed by the crawler that handled it so that
-     * browser rendering can be priced above plain HTTP, which is how URL to Markdown prices it. RAG
-     * Web Browser deliberately charges the same for both at launch and can be split later.
-     */
-    fetch?: Record<ContentCrawlerTypes, string>;
+    search: string;
+    /** Charged once per fetched page, in both modes, whichever crawler handled it. */
+    fetch: string;
 }
 
 export interface MiniActor {
     name: string;
-    runsSearch: boolean;
     inputSchema: InputSchema;
-    route: Routes;
-    helpRoute: string;
     chargeEvents: ChargeEvents;
 }
 
 const MINI_ACTORS: Record<string, MiniActor> = {
     'rag-web-browser': {
         name: 'rag-web-browser',
-        runsSearch: true,
         inputSchema: ragWebBrowserInputSchema,
-        route: Routes.SEARCH,
-        helpRoute: '/search?query=hello+world',
         chargeEvents: {
             search: 'search',
-            fetch: {
-                [ContentCrawlerTypes.CHEERIO]: 'fetch',
-                [ContentCrawlerTypes.PLAYWRIGHT]: 'fetch',
-            },
-        },
-    },
-    'url-to-markdown': {
-        name: 'url-to-markdown',
-        runsSearch: false,
-        inputSchema: urlToMarkdownInputSchema,
-        route: Routes.FETCH,
-        helpRoute: '/fetch?url=https://example.com',
-        chargeEvents: {
-            fetch: {
-                [ContentCrawlerTypes.CHEERIO]: 'raw-http-result',
-                [ContentCrawlerTypes.PLAYWRIGHT]: 'playwright-result',
-            },
+            fetch: 'fetch',
         },
     },
 };

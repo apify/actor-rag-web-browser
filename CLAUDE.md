@@ -1,9 +1,9 @@
 # CLAUDE.md
 
 ## What this repo is
-One codebase builds two Actors: RAG Web Browser and URL to Markdown (`actors/`). `ACTOR_FULL_NAME` picks which one runs, through `src/mini-actors.ts`. Each runs in normal mode or in Standby mode.
+This codebase builds the RAG Web Browser Actor (`actors/apify_rag-web-browser/`). It runs in normal mode or in Standby mode.
 
-The two Actors differ in whether they run a search and what they charge for. All of it is set per Actor in `MINI_ACTORS` (`src/mini-actors.ts`); read it before changing anything that depends on which Actor is running.
+`ACTOR_FULL_NAME` picks the Actor's entry in `MINI_ACTORS` (`src/mini-actors.ts`), which sets the events it charges for. To build another Actor from this codebase, add its folder under `actors/` and its entry in `MINI_ACTORS`.
 
 ## Commands
 - `pnpm build`, `pnpm lint`, `pnpm test`: the same three steps CI runs.
@@ -21,4 +21,4 @@ The two Actors differ in whether they run a search and what they charge for. All
 - Set the inputs a test depends on inside the test itself; shared defaults only for values it doesn't care about.
 
 ## Deploys
-Manually deploys from platform for both actors.
+Deployed manually from Apify Console.

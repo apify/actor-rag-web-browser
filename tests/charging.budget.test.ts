@@ -50,7 +50,7 @@ describe('Charging against the run budget', () => {
                 maxRequestRetries: 0,
                 // Run the pages in parallel, so they race for the last of the budget.
                 minConcurrency: 20,
-                preNavigationHooks: [failUnaffordableFetch(ContentCrawlerTypes.CHEERIO)],
+                preNavigationHooks: [failUnaffordableFetch],
             },
         }, false);
 

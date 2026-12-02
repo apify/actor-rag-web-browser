@@ -281,20 +281,19 @@ export function failUnaffordableSearch({ request }: { request: Request }) {
 }
 
 /** Pre-navigation hook, so a page the run cannot pay for is never fetched. */
-export function failUnaffordableFetch(crawlerType: ContentCrawlerTypes) {
-    return ({ request }: { request: Request }) => {
-        // A retry of a page whose charge already went out needs no budget, as it is not charged again.
-        if (!request.userData.isFetchChargeAttempted && !canAfford(getMiniActor().chargeEvents.fetch?.[crawlerType])) {
-            failUnaffordableRequest();
-        }
-    };
+export function failUnaffordableFetch({ request }: { request: Request }) {
+    // A retry of a page whose charge already went out needs no budget, as it is not charged again.
+    if (!request.userData.isFetchChargeAttempted && !canAfford(getMiniActor().chargeEvents.fetch)) {
+        failUnaffordableRequest();
+    }
 }
 
-async function chargeFetchOnce(request: Request<ContentCrawlerUserData>, crawlerType: ContentCrawlerTypes) {
+async function chargeFetchOnce(request: Request<ContentCrawlerUserData>) {
     if (request.userData.isFetchChargeAttempted) return;
 
+    if (!canAfford(getMiniActor().chargeEvents.fetch)) failUnaffordableRequest();
     request.userData.isFetchChargeAttempted = true;
-    await chargeFetch(crawlerType, {
+    await chargeFetch({
         actorRequestId: request.userData.actorRequestId,
         idempotencyKey: request.uniqueKey,
     });
@@ -332,11 +331,8 @@ async function createPlaywrightContentCrawler(
         requestHandler: (async (context) => {
             const typedContext = context as unknown as PlaywrightCrawlingContext<ContentCrawlerUserData>;
             const { request } = typedContext;
-            const { isFetchChargeAttempted } = request.userData;
-            const fetchEvent = getMiniActor().chargeEvents.fetch?.[ContentCrawlerTypes.PLAYWRIGHT];
             const result = await requestHandlerPlaywright(typedContext, blocker);
-            if (!isFetchChargeAttempted && !canAfford(fetchEvent)) failUnaffordableRequest();
-            await chargeFetchOnce(request, ContentCrawlerTypes.PLAYWRIGHT);
+            await chargeFetchOnce(request);
             await completeContentRequest(typedContext, result);
         }),
         failedRequestHandler: async ({ request }, err) => {
@@ -359,11 +355,8 @@ async function createCheerioContentCrawler(
         requestHandler: (async (context) => {
             const typedContext = context as unknown as CheerioCrawlingContext<ContentCrawlerUserData>;
             const { request } = typedContext;
-            const { isFetchChargeAttempted } = request.userData;
-            const fetchEvent = getMiniActor().chargeEvents.fetch?.[ContentCrawlerTypes.CHEERIO];
             const result = await requestHandlerCheerio(typedContext);
-            if (!isFetchChargeAttempted && !canAfford(fetchEvent)) failUnaffordableRequest();
-            await chargeFetchOnce(request, ContentCrawlerTypes.CHEERIO);
+            await chargeFetchOnce(request);
             await completeContentRequest(typedContext, result);
         }),
         failedRequestHandler: async ({ request }, err) => {

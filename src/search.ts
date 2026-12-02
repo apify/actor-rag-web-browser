@@ -4,19 +4,16 @@ import type { CheerioCrawlerOptions } from 'crawlee';
 import { log } from 'crawlee';
 
 import type { CrawlerKind } from './const.js';
-import { PLAYWRIGHT_REQUEST_TIMEOUT_NORMAL_MODE_SECS } from './const.js';
+import { PLAYWRIGHT_REQUEST_TIMEOUT_NORMAL_MODE_SECS, Routes } from './const.js';
 import { addContentCrawlRequest, addSearchRequest, createAndStartContentCrawler, createAndStartSearchCrawler } from './crawlers.js';
 import { UserInputError } from './errors.js';
 import { processInput } from './input.js';
-import { getMiniActor } from './mini-actors.js';
 import { createResponsePromise, RunShuttingDownError } from './responses.js';
 import type {
     ContentCrawlerOptions,
     ContentScraperSettings,
     Input,
     Output,
-    RagWebBrowserInput,
-    UrlToMarkdownInput,
 } from './types.js';
 import {
     addTimeMeasureEvent,
@@ -41,31 +38,7 @@ function prepareRequest(
 ) {
     // The crawlers are shared, so the proxy a caller asked for rides on the request instead.
     const contentProxyOptions = input.proxyConfiguration;
-    if (!getMiniActor().runsSearch) {
-        const { url } = (input as Input & UrlToMarkdownInput);
-        if (!url) {
-            throw new UserInputError('The `url` parameter must be provided and non-empty.');
-        }
-        const interpretedUrl = interpretAsUrl(url);
-        if (!interpretedUrl) {
-            throw new UserInputError('The `url` parameter must be a valid URL or a string that can be interpreted as a URL.');
-        }
-
-        const responseId = randomId();
-        const req = createRequest(
-            interpretedUrl,
-            { url: interpretedUrl },
-            responseId,
-            contentScraperSettings,
-            contentProxyOptions,
-            null,
-            actorRequestId,
-        );
-        addTimeMeasureEvent(req.userData!, 'request-received', Date.now());
-        return { req, isUrl: true, responseId };
-    }
-
-    const { query, maxResults } = input as Input & RagWebBrowserInput;
+    const { query, maxResults } = input;
     if (!query) {
         throw new UserInputError('The `query` parameter must be provided and non-empty.');
     }
@@ -90,10 +63,10 @@ function prepareRequest(
                 maxResults,
                 contentCrawlerKey,
                 contentScraperSettings,
-                serpMaxRetries: (input as Input & RagWebBrowserInput).serpMaxRetries,
+                serpMaxRetries: input.serpMaxRetries,
                 contentProxyOptions,
                 // `checkAccess` rides along so the access check this proxy never wanted stays skipped.
-                proxyOptions: { groups: [(input as Input & RagWebBrowserInput).serpProxyGroup], checkAccess: false },
+                proxyOptions: { groups: [input.serpProxyGroup], checkAccess: false },
                 actorRequestId,
             },
         );
@@ -133,10 +106,7 @@ async function runSearchProcess(params: Partial<Input>, actorRequestId?: string)
 
     if (isUrl) {
         // If input is a direct URL, skip the search crawler
-        if (getMiniActor().runsSearch) {
-            const { query } = (input as Input & RagWebBrowserInput);
-            log.info(`Skipping Google Search query as "${query}" is a valid URL`);
-        }
+        log.info(`Skipping Google Search query as "${input.query}" is a valid URL`);
         await addContentCrawlRequest(req, responseId, contentCrawlerKey);
     } else {
         // If input is a search query, run the search crawler first
@@ -149,12 +119,12 @@ async function runSearchProcess(params: Partial<Input>, actorRequestId?: string)
 }
 
 /**
- * Handles the search request at the /search or /fetch endpoint (HTTP scenario).
+ * Handles the search request at the /search endpoint (HTTP scenario).
  * Uses the unified runSearchProcess function and then sends an HTTP response.
  */
 export async function handleSearchRequest(request: IncomingMessage, response: ServerResponse) {
     try {
-        const params = parseParameters(request.url?.slice(getMiniActor().route.length) ?? '');
+        const params = parseParameters(request.url?.slice(Routes.SEARCH.length) ?? '');
         log.info(`Received query parameters: ${JSON.stringify(params)}`);
 
         const actorRequestId = extractActorRequestId(request.headers);
@@ -198,11 +168,7 @@ export async function handleSearchNormalMode(
         contentScraperSettings,
     );
     if (isUrl) {
-        if (getMiniActor().runsSearch) {
-            // If the input query is a URL, we don't need to run the search crawler
-            const { query } = (input as Input & RagWebBrowserInput);
-            log.info(`Skipping Google Search query as "${query}" is a valid URL`);
-        }
+        log.info(`Skipping Google Search query as "${input.query}" is a valid URL`);
         await addContentCrawlRequest(req, '', contentCrawlerKey);
     } else {
         const { crawler: searchCrawler, key: searchCrawlerKey } = await createAndStartSearchCrawler(searchCrawlerOptions, false);
