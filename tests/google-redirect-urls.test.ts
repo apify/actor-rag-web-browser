@@ -64,7 +64,7 @@ describe('resolving Google redirect urls', () => {
 
         expect(await resolveUrls(['https://www.google.com/goto?url=abc'])).toEqual(['https://example.com/dest']);
         expect(gotScrapingMock).toHaveBeenCalledTimes(2);
-        expect(gotScrapingMock.mock.calls[1][0].url).toBe('https://www.google.com/goto?url=NEXT&gsessionid=S');
+        expect(gotScrapingMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ url: 'https://www.google.com/goto?url=NEXT&gsessionid=S' }));
     });
 
     it('gives up at once on a wait page that would end past the budget', async () => {
@@ -91,7 +91,17 @@ describe('resolving Google redirect urls', () => {
             statusCode: 302,
             headers: { location: `https://example.com/${new URL(url).searchParams.get('url')}` },
         }));
-        const urls = ['https://example.com/direct', ...['1', '2', '3', '4', '5', '6', '7', '8'].map((n) => `https://www.google.com/goto?url=${n}`)];
+        const urls = [
+            'https://example.com/direct',
+            'https://www.google.com/goto?url=1',
+            'https://www.google.com/goto?url=2',
+            'https://www.google.com/goto?url=3',
+            'https://www.google.com/goto?url=4',
+            'https://www.google.com/goto?url=5',
+            'https://www.google.com/goto?url=6',
+            'https://www.google.com/goto?url=7',
+            'https://www.google.com/goto?url=8',
+        ];
 
         expect(await resolveUrls(urls, { needed: 3 })).toEqual(['https://example.com/direct', 'https://example.com/1', 'https://example.com/2']);
         expect(gotScrapingMock).toHaveBeenCalledTimes(2);
@@ -104,7 +114,13 @@ describe('resolving Google redirect urls', () => {
                 ? { statusCode: 403, headers: {}, body: '' }
                 : { statusCode: 302, headers: { location: `https://example.com/${token}` } };
         });
-        const urls = ['1', '2', '3', '4', '5'].map((n) => `https://www.google.com/goto?url=${n}`);
+        const urls = [
+            'https://www.google.com/goto?url=1',
+            'https://www.google.com/goto?url=2',
+            'https://www.google.com/goto?url=3',
+            'https://www.google.com/goto?url=4',
+            'https://www.google.com/goto?url=5',
+        ];
 
         expect(await resolveUrls(urls, { needed: 2 })).toEqual(['https://example.com/2', 'https://example.com/3']);
         expect(gotScrapingMock).toHaveBeenCalledTimes(3);
@@ -132,7 +148,7 @@ describe('resolving Google redirect urls', () => {
             const token = new URL(url).searchParams.get('url');
             return { statusCode: 302, headers: { location: `https://example.com/${token === '3' ? 'b' : 'a'}` } };
         });
-        const urls = ['1', '2', '3'].map((n) => `https://www.google.com/goto?url=${n}`);
+        const urls = ['https://www.google.com/goto?url=1', 'https://www.google.com/goto?url=2', 'https://www.google.com/goto?url=3'];
 
         expect(await resolveUrls(urls, { needed: 2 })).toEqual(['https://example.com/a', 'https://example.com/b']);
         expect(gotScrapingMock).toHaveBeenCalledTimes(3);
@@ -149,16 +165,23 @@ describe('resolving Google redirect urls', () => {
             { title: 'third', url: 'https://www.google.com/goto?url=3' },
         ], { needed: 2 });
 
-        expect(results.map((result) => [result.title, result.url])).toEqual([
-            ['first', 'https://example.com/a'],
-            ['third', 'https://example.com/b'],
+        expect(results).toEqual([
+            { title: 'first', url: 'https://example.com/a' },
+            { title: 'third', url: 'https://example.com/b' },
         ]);
         expect(gotScrapingMock).toHaveBeenCalledTimes(2);
     });
 
     it('stops replacing failed links after two spare clicks', async () => {
         gotScrapingMock.mockResolvedValue({ statusCode: 403, headers: {}, body: '' });
-        const urls = ['1', '2', '3', '4', '5', '6'].map((n) => `https://www.google.com/goto?url=${n}`);
+        const urls = [
+            'https://www.google.com/goto?url=1',
+            'https://www.google.com/goto?url=2',
+            'https://www.google.com/goto?url=3',
+            'https://www.google.com/goto?url=4',
+            'https://www.google.com/goto?url=5',
+            'https://www.google.com/goto?url=6',
+        ];
 
         expect(await resolveUrls(urls, { needed: 1 })).toEqual([]);
         expect(gotScrapingMock).toHaveBeenCalledTimes(3);
