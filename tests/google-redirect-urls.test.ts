@@ -266,6 +266,18 @@ describe('resolving Google redirect urls', () => {
         expect(gotScrapingMock).toHaveBeenCalledTimes(2);
     });
 
+    it('clicks a link that a redirect of another link led to but did not reach', async () => {
+        // 1 -> 2 -> 3 -> 4 runs out of hops before link 4 is requested
+        gotScrapingMock.mockImplementation(async ({ url }: { url: string }) => {
+            const token = Number(new URL(url).searchParams.get('url'));
+            return { statusCode: 302, headers: { location: token < 4 ? `/goto?url=${token + 1}` : 'https://example.com/4' } };
+        });
+        const urls = ['https://www.google.com/goto?url=1', 'https://www.google.com/goto?url=4'];
+
+        expect(await resolveUrls(urls, { needed: 1 })).toEqual(['https://example.com/4']);
+        expect(gotScrapingMock).toHaveBeenCalledTimes(4);
+    });
+
     it('drops the result when the location comes without a redirect status', async () => {
         gotScrapingMock.mockResolvedValue({ statusCode: 200, headers: { location: 'https://example.com/dest' }, body: '' });
 

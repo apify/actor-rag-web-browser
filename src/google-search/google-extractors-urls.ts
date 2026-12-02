@@ -240,13 +240,12 @@ const resolveGotoUrl = async (
     const outcome: GotoOutcome = { url: parsedUrl.href, waitPages: 0, maxWaitMillis: 0 };
     let url = parsedUrl;
     try {
-        if (clickedUrls.has(url.href)) throw new Error('link already clicked');
-        clickedUrls.add(url.href);
         for (let hop = 0; hop < GOTO_MAX_HOPS; hop++) {
+            // Recorded right before the request: a link that a redirect led to but did not reach can still be clicked
+            if (clickedUrls.has(url.href)) throw new Error('link already clicked');
+            clickedUrls.add(url.href);
             const step = await requestGotoHop(url, proxyConfig, signal);
             if ('destination' in step) return { ...outcome, destination: step.destination };
-            if (clickedUrls.has(step.nextUrl.href)) throw new Error('redirect leads to a link already clicked');
-            clickedUrls.add(step.nextUrl.href);
             if (step.waitMillis > 0) {
                 outcome.waitPages++;
                 outcome.maxWaitMillis = Math.max(outcome.maxWaitMillis, step.waitMillis);
