@@ -3,7 +3,6 @@ import { log } from 'crawlee';
 
 import { createAndStartContentCrawler, createAndStartSearchCrawler } from './crawlers.js';
 import { processInput, processStandbyInput } from './input.js';
-import { getMiniActor } from './mini-actors.js';
 import { registerShutdownHandlers } from './responses.js';
 import { handleSearchNormalMode } from './search.js';
 import { createServer } from './server.js';
@@ -42,10 +41,7 @@ if (isActorStandby()) {
     const app = createServer();
 
     app.listen(port, async () => {
-        const promises: Promise<unknown>[] = [];
-        if (getMiniActor().runsSearch) {
-            promises.push(createAndStartSearchCrawler(searchCrawlerOptions));
-        }
+        const promises: Promise<unknown>[] = [createAndStartSearchCrawler(searchCrawlerOptions)];
         for (const settings of contentCrawlerOptions) {
             promises.push(createAndStartContentCrawler(settings));
         }

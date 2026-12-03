@@ -6,9 +6,6 @@ export enum ContentCrawlerStatus {
 
 export enum Routes {
     SEARCH = '/search',
-
-    // Same as SEARCH, but only for url-to-markdown mini-actor
-    FETCH = '/fetch',
 }
 
 export enum ContentCrawlerTypes {

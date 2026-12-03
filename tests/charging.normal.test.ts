@@ -53,7 +53,7 @@ describe('Charging in normal mode', () => {
         testServer = startTestServer(testServerPort);
         ({ crawler, key: crawlerKey } = await createAndStartContentCrawler({
             type: ContentCrawlerTypes.CHEERIO,
-            crawlerOptions: { maxRequestRetries: 1, preNavigationHooks: [failUnaffordableFetch(ContentCrawlerTypes.CHEERIO)] },
+            crawlerOptions: { maxRequestRetries: 1, preNavigationHooks: [failUnaffordableFetch] },
         }, false));
     });
 

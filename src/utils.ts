@@ -6,7 +6,6 @@ import type { RequestOptions } from 'crawlee';
 import { log } from 'crawlee';
 
 import ragWebBrowserInputSchema from '../actors/apify_rag-web-browser/.actor/input_schema.json' with { type: 'json' };
-import urlToMarkdownInputSchema from '../actors/apify_url-to-markdown/.actor/input_schema.json' with { type: 'json' };
 import { isMediaUrl } from './media.js';
 import type {
     ContentCrawlerUserData,
@@ -18,13 +17,6 @@ import type {
     SearchCrawlerUserData,
     TimeMeasure,
 } from './types.js';
-
-const inputSchema = {
-    properties: {
-        ...ragWebBrowserInputSchema.properties,
-        ...urlToMarkdownInputSchema.properties,
-    },
-};
 
 const SCHEMELESS_URL_DOMAIN_SUFFIXES = [
     'com',
@@ -87,8 +79,8 @@ export function parseParameters(url: string): Partial<Input> {
         if (value === undefined) continue;
 
         // If the key is not supported by schema or is not Apify API token, skip it
-        if (key !== 'token' && !Object.keys(inputSchema.properties).includes(key)) {
-            log.warning(`Unknown parameter: ${key}. Supported parameters: ${Object.keys(inputSchema.properties).join(', ')}`);
+        if (key !== 'token' && !Object.keys(ragWebBrowserInputSchema.properties).includes(key)) {
+            log.warning(`Unknown parameter: ${key}. Supported parameters: ${Object.keys(ragWebBrowserInputSchema.properties).join(', ')}`);
             continue;
         }
 
@@ -101,8 +93,8 @@ export function parseParameters(url: string): Partial<Input> {
 
         // Parse non-primitive parameters following input schema because querystring doesn't parse objects
         if (
-            !!inputSchema.properties[typedKey]
-            && ['object', 'array'].includes(inputSchema.properties[typedKey].type)
+            !!ragWebBrowserInputSchema.properties[typedKey]
+            && ['object', 'array'].includes(ragWebBrowserInputSchema.properties[typedKey].type)
             && typeof value === 'string'
         ) {
             try {

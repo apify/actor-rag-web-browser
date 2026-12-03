@@ -9,7 +9,6 @@ import { ContentCrawlerTypes, CRAWLER_MAX_REQUEST_RETRIES, CRAWLER_REQUEST_HANDL
 import { failUnaffordableFetch, failUnaffordableSearch } from './crawlers.js';
 import { UserInputError } from './errors.js';
 import { blockMediaRequests } from './media.js';
-import { getMiniActor } from './mini-actors.js';
 import type {
     ContentCrawlerOptions,
     ContentCrawlerUserData,
@@ -17,10 +16,8 @@ import type {
     Input,
     OutputFormats,
     ProxyOptions,
-    RagWebBrowserInput,
     ScrapingTool,
     SERPProxyGroup,
-    UrlToMarkdownInput,
 } from './types.js';
 import { abortRun, isActorStandby } from './utils.js';
 
@@ -115,18 +112,10 @@ async function processInputInternal(
     originalInput: Partial<Input>,
     standbyInit = false,
 ) {
-    const miniActor = getMiniActor();
-    let input: Input;
-    let searchCrawlerOptions: CheerioCrawlerOptions = {};
-
-    if (miniActor.runsSearch) {
-        const processedRagWebBrowserInput = await processRagWebBrowserInput(
-            originalInput as Partial<RagWebBrowserInput>, standbyInit);
-        input = processedRagWebBrowserInput.validatedRagBrowserInput;
-        searchCrawlerOptions = processedRagWebBrowserInput.searchCrawlerOptions;
-    } else {
-        input = await processUrlToMarkdownInput(originalInput as Partial<UrlToMarkdownInput>);
-    }
+    const {
+        validatedRagBrowserInput: input,
+        searchCrawlerOptions,
+    } = await processRagWebBrowserInput(originalInput, standbyInit);
 
     const {
         debugMode,
@@ -151,16 +140,16 @@ async function processInputInternal(
     return { input, searchCrawlerOptions, contentScraperSettings };
 }
 
-async function processRagWebBrowserInput(input: Partial<RagWebBrowserInput>, standbyInit: boolean):
+async function processRagWebBrowserInput(input: Partial<Input>, standbyInit: boolean):
     Promise<{
-        validatedRagBrowserInput: RagWebBrowserInput;
+        validatedRagBrowserInput: Input;
         searchCrawlerOptions: CheerioCrawlerOptions
     }> {
     /* eslint-disable no-param-reassign */
 
-    // Note: `query` is intentionally not validated here. It is a per-request property (depending on
-    // the mini-actor) rather than a startup/crawler-configuration property, so its presence and validity
-    // are checked when the request is actually formed (see `prepareRequest` in search.ts).
+    // Note: `query` is intentionally not validated here. It is a per-request property rather than a
+    // startup/crawler-configuration property, so its presence and validity are checked when the request
+    // is actually formed (see `prepareRequest` in search.ts).
 
     // Max results
     input.maxResults = validateRange(
@@ -232,41 +221,12 @@ async function processRagWebBrowserInput(input: Partial<RagWebBrowserInput>, sta
         persistCookiesPerSession: false,
         sessionPoolOptions: { persistenceOptions: { enable: false } },
     };
-    const validatedRagBrowserInput = validateAndFillInput(input) as RagWebBrowserInput;
+    const validatedRagBrowserInput = validateAndFillInput(input);
     return {
         validatedRagBrowserInput,
         searchCrawlerOptions,
     };
     /* eslint-enable no-param-reassign */
-}
-
-async function processUrlToMarkdownInput(input: Partial<UrlToMarkdownInput>): Promise<UrlToMarkdownInput> {
-    // Note: `url` is intentionally not validated or interpreted here. It is a per-request property
-    // rather than a startup/crawler-configuration property, so its presence and validity are checked
-    // when the request is actually formed (see `prepareRequest` in search.ts).
-
-    // We default to the only supported output format for this mini-actor, no choice for the user
-    // eslint-disable-next-line no-param-reassign
-    input.outputFormats = ['markdown'];
-
-    // We default to removing cookie warnings. TODO: default for RAG and remove from input schema as well?
-    // eslint-disable-next-line no-param-reassign
-    input.removeCookieWarnings = true;
-
-    // We default to a specific request timeout. TODO: default for RAG and remove from input schema as well?
-    // eslint-disable-next-line no-param-reassign
-    input.requestTimeoutSecs = 40;
-
-    // We default to a specific request max retries. TODO: default for RAG and remove from input schema as well?
-    // eslint-disable-next-line no-param-reassign
-    input.maxRequestRetries = 1;
-
-    // We default to a specific dynamic content wait time. TODO: default for RAG and remove from input schema as well?
-    // eslint-disable-next-line no-param-reassign
-    input.dynamicContentWaitSecs = 10;
-
-    const validatedInput = validateAndFillInput(input) as UrlToMarkdownInput;
-    return validatedInput;
 }
 
 function createPlaywrightCrawlerOptions(
@@ -293,7 +253,7 @@ function createPlaywrightCrawlerOptions(
                 useIncognitoPages: true,
             },
             preNavigationHooks: [
-                failUnaffordableFetch(ContentCrawlerTypes.PLAYWRIGHT),
+                failUnaffordableFetch,
                 async ({ page }) => {
                     await blockMediaRequests(page);
                 },
@@ -338,7 +298,7 @@ function createCheerioCrawlerOptions(
             requestHandlerTimeoutSecs: CRAWLER_REQUEST_HANDLER_TIMEOUT_SECS,
             persistCookiesPerSession: false,
             sessionPoolOptions: { persistenceOptions: { enable: false } },
-            preNavigationHooks: [failUnaffordableFetch(ContentCrawlerTypes.CHEERIO)],
+            preNavigationHooks: [failUnaffordableFetch],
             autoscaledPoolOptions: {
                 desiredConcurrency: input.desiredConcurrency,
             },

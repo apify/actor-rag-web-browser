@@ -2,7 +2,6 @@ import { log } from 'crawlee';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { canAfford, chargeFetch, chargeSearch } from '../src/charging.js';
-import { ContentCrawlerTypes } from '../src/const.js';
 
 const mocks = vi.hoisted(() => ({
     charge: vi.fn(),
@@ -54,14 +53,6 @@ describe('Pay-per-event charging', () => {
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('charges the same fetch event whichever crawler did the work', async () => {
-            await chargeFetch(ContentCrawlerTypes.CHEERIO, CONTEXT);
-            await chargeFetch(ContentCrawlerTypes.PLAYWRIGHT, CONTEXT);
-
-            expect(mocks.charge).toHaveBeenNthCalledWith(1, { eventName: 'fetch' });
-            expect(mocks.charge).toHaveBeenNthCalledWith(2, { eventName: 'fetch' });
-        });
-
         // The crawlers check it before any work goes into a request and right before charging for it.
         it.each([
             { chargeableCount: 1, isCovered: true },
@@ -80,13 +71,8 @@ describe('Pay-per-event charging', () => {
             mocks.getEnv.mockReturnValue(STANDBY_ENV);
         });
 
-        it.each([
-            { actor: 'apify/rag-web-browser', eventName: 'fetch' },
-            { actor: 'apify/url-to-markdown', eventName: 'playwright-result' },
-        ])('bills the caller of the request rather than the owner of the run: $actor', async ({ actor, eventName }) => {
-            process.env.ACTOR_FULL_NAME = actor;
-
-            await chargeFetch(ContentCrawlerTypes.PLAYWRIGHT, { ...CONTEXT, actorRequestId: 'request123' });
+        it('bills the caller of the request rather than the owner of the run', async () => {
+            await chargeFetch({ ...CONTEXT, actorRequestId: 'request123' });
 
             expect(mocks.charge).not.toHaveBeenCalled();
             expect(fetchMock).toHaveBeenCalledOnce();
@@ -97,7 +83,7 @@ describe('Pay-per-event charging', () => {
             expect(options.headers.Authorization).toBe(`Bearer ${TOKEN}`);
             expect(options.headers['Idempotency-Key']).toBe('uniqueKey123');
             expect(options.signal.aborted).toBe(false);
-            expect(JSON.parse(options.body)).toEqual({ eventName, count: 1, requestId: 'request123' });
+            expect(JSON.parse(options.body)).toEqual({ eventName: 'fetch', count: 1, requestId: 'request123' });
         });
 
         // The budget is set by the owner of a run, and Standby runs are ours.
@@ -112,7 +98,7 @@ describe('Pay-per-event charging', () => {
         it('skips a charge that cannot be attributed to a caller', async () => {
             const warningSpy = vi.spyOn(log, 'warning').mockImplementation(() => undefined);
 
-            await chargeFetch(ContentCrawlerTypes.CHEERIO, CONTEXT);
+            await chargeFetch(CONTEXT);
 
             expect(mocks.charge).not.toHaveBeenCalled();
             expect(fetchMock).not.toHaveBeenCalled();
@@ -121,35 +107,13 @@ describe('Pay-per-event charging', () => {
         });
     });
 
-    describe('URL to Markdown', () => {
-        beforeEach(() => {
-            process.env.ACTOR_FULL_NAME = 'apify/url-to-markdown';
-        });
-
-        it('prices browser rendering separately from plain HTTP', async () => {
-            await chargeFetch(ContentCrawlerTypes.CHEERIO, CONTEXT);
-            await chargeFetch(ContentCrawlerTypes.PLAYWRIGHT, CONTEXT);
-
-            expect(mocks.charge).toHaveBeenNthCalledWith(1, { eventName: 'raw-http-result' });
-            expect(mocks.charge).toHaveBeenNthCalledWith(2, { eventName: 'playwright-result' });
-        });
-
-        it('charges for nothing it does not price, such as a search', async () => {
-            await chargeSearch(CONTEXT);
-
-            expect(mocks.charge).not.toHaveBeenCalled();
-            expect(fetchMock).not.toHaveBeenCalled();
-        });
-    });
-
     describe('when charging fails', () => {
         it('serves the request and reports why it could not be charged for', async () => {
-            process.env.ACTOR_FULL_NAME = 'apify/url-to-markdown';
             mocks.getEnv.mockReturnValue(STANDBY_ENV);
             fetchMock.mockResolvedValue({ ok: false, text: async () => 'requestId is invalid or has expired' });
             const errorSpy = vi.spyOn(log, 'error').mockImplementation(() => undefined);
 
-            await expect(chargeFetch(ContentCrawlerTypes.CHEERIO, { ...CONTEXT, actorRequestId: 'request123' })).resolves.toBeUndefined();
+            await expect(chargeFetch({ ...CONTEXT, actorRequestId: 'request123' })).resolves.toBeUndefined();
 
             expect(errorSpy).toHaveBeenCalledOnce();
             expect(errorSpy.mock.calls[0][0]).toContain('requestId is invalid or has expired');

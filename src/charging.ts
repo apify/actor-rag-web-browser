@@ -1,7 +1,6 @@
 import { Actor } from 'apify';
 import { log } from 'crawlee';
 
-import type { ContentCrawlerTypes } from './const.js';
 import { getMiniActor } from './mini-actors.js';
 import { isActorStandby } from './utils.js';
 
@@ -22,8 +21,8 @@ export interface ChargeContext {
  * Whether the run's `maxTotalChargeUsd` budget covers one more of the given event. The budget is set by the user who
  * owns the run, so a Standby run, which is ours, has none to check.
  */
-export function canAfford(eventName: string | undefined): boolean {
-    if (!eventName || isActorStandby()) return true;
+export function canAfford(eventName: string): boolean {
+    if (isActorStandby()) return true;
 
     return Actor.getChargingManager().calculateMaxEventChargeCountWithinLimit(eventName) >= 1;
 }
@@ -85,12 +84,10 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMillis: number): Promi
 }
 
 /**
- * Charges a single pay-per-event event, unless the event is not priced. Never throws - a request is
- * served even when we fail to charge for it.
+ * Charges a single pay-per-event event. Never throws - a request is served even when we fail to charge
+ * for it.
  */
-async function charge(eventName: string | undefined, { actorRequestId, idempotencyKey }: ChargeContext): Promise<void> {
-    if (!eventName) return;
-
+async function charge(eventName: string, { actorRequestId, idempotencyKey }: ChargeContext): Promise<void> {
     // Reached only when a request bypassed the Standby controller, which sets the header on everything
     // it proxies. The Standby run is ours, so charging its owner instead would land on us.
     if (isActorStandby() && !actorRequestId) {
@@ -116,9 +113,9 @@ export async function chargeSearch(context: ChargeContext): Promise<void> {
 }
 
 /**
- * Charges for one web page handled by the given crawler. Pages that hold no extractable content, such
+ * Charges for one web page, whichever crawler handled it. Pages that hold no extractable content, such
  * as media files, are charged too; only a page that fails to load is free.
  */
-export async function chargeFetch(crawlerType: ContentCrawlerTypes, context: ChargeContext): Promise<void> {
-    await charge(getMiniActor().chargeEvents.fetch?.[crawlerType], context);
+export async function chargeFetch(context: ChargeContext): Promise<void> {
+    await charge(getMiniActor().chargeEvents.fetch, context);
 }

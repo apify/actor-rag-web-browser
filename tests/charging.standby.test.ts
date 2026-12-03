@@ -84,9 +84,9 @@ describe('Charging from standby requests', () => {
     });
 
     it.each([
-        ['raw-http', ContentCrawlerTypes.CHEERIO],
-        ['browser-playwright', ContentCrawlerTypes.PLAYWRIGHT],
-    ])('charges one fetch per page scraped with %s, attributed to the calling request', async (tool, crawlerType) => {
+        'raw-http',
+        'browser-playwright',
+    ])('charges one fetch per page scraped with %s, attributed to the calling request', async (tool) => {
         const response = await fetch(`${standbyUrl}/search?query=${baseUrl}/basic&scrapingTool=${tool}`, {
             headers: { 'x-actor-request-id': 'request123' },
         });
@@ -94,21 +94,21 @@ describe('Charging from standby requests', () => {
         expect(response.status).toBe(200);
         // Keying the charge on the request being charged for is what keeps a retry from billing twice.
         const [result] = await response.json();
-        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith(crawlerType, {
+        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith({
             actorRequestId: 'request123',
             idempotencyKey: result.crawl.uniqueKey,
         });
     });
 
-    // Deliberate: a media file is skipped without being downloaded but still counts as a fetch, the same
-    // as in URL to Markdown, whose charging this shares. Keep it in sync with the pricing grid.
+    // Deliberate: a media file is skipped without being downloaded but still counts as a fetch. Keep it
+    // in sync with the pricing grid.
     it('charges for a media file that is skipped without being downloaded', async () => {
         const response = await fetch(`${standbyUrl}/search?query=${baseUrl}/image.png`);
 
         expect(response.status).toBe(200);
         const [result] = await response.json();
         expect(result.crawl.httpStatusMessage).toBe('Skipped media file');
-        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith(ContentCrawlerTypes.CHEERIO, {
+        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith({
             actorRequestId: undefined,
             idempotencyKey: result.crawl.uniqueKey,
         });
@@ -121,7 +121,7 @@ describe('Charging from standby requests', () => {
         expect(response.status).toBe(200);
         const [result] = await response.json();
         expect(result.markdown).toBe(MARKDOWN_DOCUMENT);
-        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith(ContentCrawlerTypes.CHEERIO, {
+        expect(charging.chargeFetch).toHaveBeenCalledExactlyOnceWith({
             actorRequestId: undefined,
             idempotencyKey: result.crawl.uniqueKey,
         });

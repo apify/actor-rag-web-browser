@@ -18,7 +18,7 @@ export type OutputFormats = 'text' | 'markdown' | 'html' | 'links';
 export type SERPProxyGroup = 'GOOGLE_SERP' | 'SHADER';
 export type ScrapingTool = 'browser-playwright' | 'raw-http';
 
-export type CommonInput = {
+export type Input = {
     debugMode: boolean;
     requestTimeoutSecs: number;
 
@@ -32,20 +32,13 @@ export type CommonInput = {
     htmlTransformer: string;
     removeCookieWarnings: boolean;
     scrapingTool: ScrapingTool;
-};
 
-export type UrlToMarkdownInput = CommonInput & {
-    url: string;
-};
-
-export type RagWebBrowserInput = CommonInput & {
+    // search parameters
     maxResults: number;
     serpProxyGroup: SERPProxyGroup;
     serpMaxRetries: number;
     query: string;
 };
-
-export type Input = UrlToMarkdownInput | RagWebBrowserInput;
 
 export type SearchResultType = 'ORGANIC' | 'SUGGESTED';
 
