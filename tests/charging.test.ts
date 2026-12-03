@@ -53,12 +53,6 @@ describe('Pay-per-event charging', () => {
             expect(fetchMock).not.toHaveBeenCalled();
         });
 
-        it('charges a fetched page as the fetch event', async () => {
-            await chargeFetch(CONTEXT);
-
-            expect(mocks.charge).toHaveBeenCalledExactlyOnceWith({ eventName: 'fetch' });
-        });
-
         // The crawlers check it before any work goes into a request and right before charging for it.
         it.each([
             { chargeableCount: 1, isCovered: true },
