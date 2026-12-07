@@ -5,6 +5,8 @@ export default defineConfig({
         testTimeout: 15000,
         globals: true,
         environment: 'node',
+        globalSetup: ['tests/helpers/storage-root.ts'],
+        setupFiles: ['tests/helpers/isolated-storage.ts'],
         include: ['tests/**/*.test.ts'],
         exclude: [
             '**/helpers/**',
