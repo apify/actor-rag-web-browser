@@ -50,6 +50,8 @@ describe('Playwright Crawler Content Tests', () => {
             // Playwright-specific configuration
             launchContext: {
                 launcher: firefox,
+                // As the Actor does. Without it Crawlee also starts a second, unused browser to read its version.
+                useIncognitoPages: true,
                 launchOptions: {
                     headless: true,
                 },

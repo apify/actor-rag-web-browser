@@ -1,9 +1,5 @@
-import { mkdtempSync } from 'node:fs';
 import type { Server } from 'node:http';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 
-import { MemoryStorage } from '@crawlee/memory-storage';
 import { Actor } from 'apify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -34,9 +30,7 @@ describe('Charging against the run budget', () => {
 
     beforeAll(async () => {
         testServer = startTestServer(testServerPort);
-        // Keep off the shared ./storage, which holds what the other test files left in the default dataset.
-        const localDataDirectory = mkdtempSync(path.join(tmpdir(), 'charging-budget-'));
-        await Actor.init({ storage: new MemoryStorage({ localDataDirectory, persistStorage: false }) });
+        await Actor.init();
     });
 
     afterAll(async () => {
