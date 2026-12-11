@@ -11,6 +11,7 @@ import {
     createAndStartContentCrawler,
     createAndStartSearchCrawler,
 } from '../src/crawlers.js';
+import { resolveGoogleRedirectUrls } from '../src/google-search/google-extractors-urls.js';
 import { processStandbyInput } from '../src/input.js';
 import { createResponsePromise } from '../src/responses.js';
 import { createServer } from '../src/server.js';
@@ -25,6 +26,12 @@ const charging = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/charging.js', () => charging);
+
+// Spied on, still working, to see whether a search clicks Google's redirect links.
+vi.mock(import('../src/google-search/google-extractors-urls.js'), async (importOriginal) => {
+    const original = await importOriginal();
+    return { ...original, resolveGoogleRedirectUrls: vi.fn(original.resolveGoogleRedirectUrls) };
+});
 
 // Every test here stands in for a request served by a Standby run.
 vi.mock(import('../src/utils.js'), async (importOriginal) => ({
@@ -261,6 +268,14 @@ describe('Charging from standby requests', () => {
         await waitUntilHandled(request);
         expect(charging.chargeSearch).not.toHaveBeenCalled();
         expect(charging.chargeFetch).not.toHaveBeenCalled();
+    });
+
+    it('does not resolve redirect links for a search whose caller has already gone', async () => {
+        vi.mocked(resolveGoogleRedirectUrls).mockClear();
+        const { request } = await submitSearch('/serp', {}, { waiting: false });
+
+        await waitUntilHandled(request);
+        expect(resolveGoogleRedirectUrls).not.toHaveBeenCalled();
     });
 
     it('does not charge for a search that Google refuses with an empty page', async () => {

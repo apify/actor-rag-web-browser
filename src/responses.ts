@@ -11,6 +11,8 @@ type ResponseData = {
     resolve: (value: Output[]) => void;
     reject: (reason?: unknown) => void;
     timeoutId?: NodeJS.Timeout;
+    // When the caller's `requestTimeoutSecs` runs out (epoch ms)
+    deadline: number;
 };
 
 export const responseData = new Map<string, ResponseData>();
@@ -43,6 +45,7 @@ export async function createResponsePromise(responseId: string, timeoutSecs: num
             resultsMap: new Map<string, Output>(),
             resolve,
             reject,
+            deadline: Date.now() + timeoutSecs * 1000,
         };
         responseData.set(responseId, data);
 
@@ -51,6 +54,14 @@ export async function createResponsePromise(responseId: string, timeoutSecs: num
             sendResponseError(responseId, 'Timed out.');
         }, timeoutSecs * 1000);
     });
+}
+
+/**
+ * Milliseconds left before the caller's request times out, or undefined if the response is gone.
+ */
+export function getResponseTimeLeftMillis(responseId: string): number | undefined {
+    const res = responseData.get(responseId);
+    return res ? res.deadline - Date.now() : undefined;
 }
 
 /**

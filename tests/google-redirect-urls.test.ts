@@ -7,7 +7,12 @@ import { load } from 'cheerio';
 import type { CheerioAPI } from 'crawlee';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resolveGoogleRedirectUrls, scrapeOrganicResults } from '../src/google-search/google-extractors-urls.js';
+import {
+    GOTO_RESOLVE_BUDGET_MILLIS,
+    gotoBudgetMillis,
+    resolveGoogleRedirectUrls,
+    scrapeOrganicResults,
+} from '../src/google-search/google-extractors-urls.js';
 
 const { gotScrapingMock } = vi.hoisted(() => ({ gotScrapingMock: vi.fn() }));
 
@@ -311,5 +316,21 @@ describe('resolving Google redirect urls', () => {
             { title: 'Direct result', url: 'https://example.com/direct' },
             { title: 'TypeScript', url: 'https://en.wikipedia.org/wiki/TypeScript' },
         ]);
+    });
+});
+
+describe('the time budget of a SERP page', () => {
+    it('is the full budget while the caller has plenty of time left', () => {
+        expect(gotoBudgetMillis(40_000)).toBe(GOTO_RESOLVE_BUDGET_MILLIS);
+        expect(gotoBudgetMillis(undefined)).toBe(GOTO_RESOLVE_BUDGET_MILLIS);
+    });
+
+    it('leaves the caller two thirds of a short time left for the pages', () => {
+        expect(gotoBudgetMillis(15_000)).toBe(5_000);
+    });
+
+    it('still allows a second for a caller about to time out', () => {
+        expect(gotoBudgetMillis(2_000)).toBe(1_000);
+        expect(gotoBudgetMillis(-500)).toBe(1_000);
     });
 });
