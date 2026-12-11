@@ -170,6 +170,8 @@ export async function createAndStartSearchCrawler(
 
             // Destructure userData for easier access (pagination fields are initialized in createSearchRequest)
             const { collectedResults, currentPage, totalPages, maxResults, actorRequestId } = request.userData;
+            // The caller can have gone while the page downloaded. Don't click links for them.
+            checkTimeoutAndCancelRequest(request, request.userData.responseId);
             // Click only the redirect links this search still needs, rank first, leaving the caller time for the pages.
             const resolvedResults = await resolveGoogleRedirectUrls(organicResults, {
                 needed: maxResults - collectedResults.length,
