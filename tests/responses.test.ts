@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ContentCrawlerStatus, SHUTDOWN_DRAIN_MILLIS } from '../src/const.js';
 import { createAndStartSearchCrawler } from '../src/crawlers.js';
@@ -6,7 +6,9 @@ import {
     addEmptyResultToResponse,
     addResultToResponse,
     createResponsePromise,
+    getResponseTimeLeftMillis,
     handleShutdown,
+    sendResponseError,
     sendResponseIfFinished,
 } from '../src/responses.js';
 
@@ -60,5 +62,24 @@ describe('a search that fails', () => {
         );
 
         await expect(waiting).rejects.toThrow('Google refused the request');
+    });
+});
+
+describe('the time a caller has left', () => {
+    it('counts down from their request timeout and is unknown once they have their response', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            const waiting = createResponsePromise('time-left', 30);
+            expect(getResponseTimeLeftMillis('time-left')).toBe(30_000);
+
+            vi.advanceTimersByTime(12_000);
+            expect(getResponseTimeLeftMillis('time-left')).toBe(18_000);
+
+            sendResponseError('time-left', 'done');
+            await expect(waiting).rejects.toThrow('done');
+            expect(getResponseTimeLeftMillis('time-left')).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

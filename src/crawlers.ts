@@ -21,7 +21,12 @@ import {
 import { canAfford, chargeFetch, chargeSearch } from './charging.js';
 import type { CrawlerKind } from './const.js';
 import { ContentCrawlerTypes, GOOGLE_STANDARD_RESULTS_PER_PAGE } from './const.js';
-import { deduplicateResults, resolveGoogleRedirectUrls, scrapeOrganicResults } from './google-search/google-extractors-urls.js';
+import {
+    deduplicateResults,
+    gotoBudgetMillis,
+    resolveGoogleRedirectUrls,
+    scrapeOrganicResults,
+} from './google-search/google-extractors-urls.js';
 import { getMiniActor } from './mini-actors.js';
 import {
     checkTimeoutAndCancelRequest,
@@ -33,6 +38,7 @@ import {
 import {
     addEmptyResultToResponse,
     addResultToResponse,
+    getResponseTimeLeftMillis,
     sendResponseError,
     sendResponseIfFinished,
 } from './responses.js';
@@ -164,10 +170,11 @@ export async function createAndStartSearchCrawler(
 
             // Destructure userData for easier access (pagination fields are initialized in createSearchRequest)
             const { collectedResults, currentPage, totalPages, maxResults, actorRequestId } = request.userData;
-            // Click only the redirect links this search still needs, rank first.
+            // Click only the redirect links this search still needs, rank first, leaving the caller time for the pages.
             const resolvedResults = await resolveGoogleRedirectUrls(organicResults, {
                 needed: maxResults - collectedResults.length,
                 seenUrls: collectedResults.map((result) => result.url),
+                budgetMillis: gotoBudgetMillis(getResponseTimeLeftMillis(request.userData.responseId!)),
             });
 
             // The caller can be gone by now: timed out, failed, or the run is moving.

@@ -22,6 +22,9 @@ const GOOGLE_ORIGIN = `https://${GOOGLE_HOSTNAME}`;
 // Wait pages come in tiers of about 1.5, 3.5, 7, 15 and 22 s (Dec 2026). 8 s fits the short ones and some 7 s
 // waits; 2.5 s fitted few of them, and searches lost results (see #200).
 export const GOTO_RESOLVE_BUDGET_MILLIS = 8_000;
+// The caller's `requestTimeoutSecs` also has to cover the pages themselves, so a SERP page gets at most a
+// third of the time left, and never less than this.
+const GOTO_MIN_BUDGET_MILLIS = 1_000;
 const GOTO_REQUEST_TIMEOUT_MILLIS = 2_000;
 const GOTO_CONCURRENCY = 3;
 // A link that fails is replaced by the next one in rank order, but only a few times: a fast run of
@@ -263,6 +266,14 @@ const resolveGotoUrl = async (
         return { ...outcome, error: signal.aborted ? 'over the budget' : `${error}` };
     }
 };
+
+/**
+ * The time budget for resolving one SERP page: a third of the caller's time left, between 1 s and
+ * GOTO_RESOLVE_BUDGET_MILLIS. Without a known time left, the full budget.
+ */
+export const gotoBudgetMillis = (timeLeftMillis?: number): number => (timeLeftMillis === undefined
+    ? GOTO_RESOLVE_BUDGET_MILLIS
+    : Math.min(GOTO_RESOLVE_BUDGET_MILLIS, Math.max(GOTO_MIN_BUDGET_MILLIS, Math.floor(timeLeftMillis / 3))));
 
 /**
  * Replaces Google's redirect urls (/goto and /url) with their destination and drops results whose link is not resolved.
