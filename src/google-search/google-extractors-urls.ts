@@ -19,7 +19,9 @@ const GOOGLE_ORIGIN = `https://${GOOGLE_HOSTNAME}`;
 // one SERP at once get a 200 "Verifying your request" page holding `delayMillis` and a new /goto link,
 // and the wait grows with the clicks at once. Clicking the original link again only waits longer.
 // So: click few links, each once, and give the whole SERP page a hard time budget.
-export const GOTO_RESOLVE_BUDGET_MILLIS = 2_500;
+// Wait pages come in tiers of about 1.5, 3.5, 7, 15 and 22 s (Dec 2026). 8 s fits the short ones and some 7 s
+// waits; 2.5 s fitted few of them, and searches lost results (see #200).
+export const GOTO_RESOLVE_BUDGET_MILLIS = 8_000;
 const GOTO_REQUEST_TIMEOUT_MILLIS = 2_000;
 const GOTO_CONCURRENCY = 3;
 // A link that fails is replaced by the next one in rank order, but only a few times: a fast run of
