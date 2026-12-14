@@ -16,6 +16,256 @@
             "actorSpecification": 1,
             "title": "RAG Web Browser",
             "description": "Too see all scraped properties, export the whole dataset or select All fields instead of Overview.",
+            "fields": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Search query or URL from the input that produced this result."
+                    },
+                    "crawl": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Crawl status of the page.",
+                        "properties": {
+                            "httpStatusCode": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ],
+                                "description": "HTTP status code of the page response; 500 when the request failed."
+                            },
+                            "httpStatusMessage": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "\"OK\" for a loaded page, otherwise the error message."
+                            },
+                            "loadedAt": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "ISO 8601 time when the page was processed."
+                            },
+                            "requestStatus": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "\"handled\" when content was extracted, \"failed\" otherwise."
+                            },
+                            "uniqueKey": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "debug": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "description": "Timing measurements, only when debugMode is enabled."
+                            }
+                        }
+                    },
+                    "searchResult": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Google Search result that led to the page. Missing when the input was a URL.",
+                        "properties": {
+                            "title": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "description": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "rank": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ],
+                                "description": "Position in the search results."
+                            },
+                            "resultType": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "\"ORGANIC\" or \"SUGGESTED\"."
+                            }
+                        }
+                    },
+                    "metadata": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Page metadata.",
+                        "properties": {
+                            "url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "URL of the page."
+                            },
+                            "title": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "description": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Content of the meta description tag."
+                            },
+                            "author": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "keywords": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "languageCode": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Value of the html lang attribute."
+                            },
+                            "redirectedUrl": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "description": "Final URL after redirects."
+                            },
+                            "canonicalUrl": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "openGraph": {
+                                "type": [
+                                    "array",
+                                    "null"
+                                ],
+                                "description": "Open Graph meta properties.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "property": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "content": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    }
+                                }
+                            },
+                            "jsonLd": {
+                                "type": [
+                                    "array",
+                                    "null"
+                                ],
+                                "description": "JSON-LD objects found on the page."
+                            },
+                            "headers": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "description": "HTTP response headers."
+                            }
+                        }
+                    },
+                    "markdown": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Page content as Markdown, when \"markdown\" is in outputFormats."
+                    },
+                    "text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Page content as plain text, when \"text\" is in outputFormats. Empty for failed pages."
+                    },
+                    "html": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Cleaned page HTML, when \"html\" is in outputFormats."
+                    },
+                    "links": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "description": "Links found on the page, when \"links\" is in outputFormats.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "url": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "Absolute URL of the link."
+                                },
+                                "text": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "Visible link text."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "views": {
                 "overview": {
                     "title": "Overview",
